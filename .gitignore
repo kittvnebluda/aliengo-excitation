@@ -1,0 +1,6 @@
+build/
+data/
+.cache/
+*.tmp
+.pixi/
+build-arm64/

@@ -1,0 +1,49 @@
+# aliengo-excitation config, rewritten by the TUI's save-config hotkey.
+# Target = center + amplitude * signal(t), t = 0, dt, ... < duration, dt = 0.002 s.
+# chirp: signal = sin(2 pi (f0 t + (f1 - f0) / (2 duration) t^2))
+# steps: signal = (-1)^k * scales[k % len(scales)], k = floor(t / hold)
+
+[common]
+ramp_time = 3.0  # linear ramp from the current pose to the first pose [s]
+settle_tolerance = 0.1  # every joint within this of the first pose to start [rad]
+settle_timeout = 3.0  # abort when the first pose is not reached in this time [s]
+stop_hold = 0.5  # hold the last target after the excitation [s]
+damp_kd = 2.0  # damping while freeing the legs, kp = 0 [N m s/rad]
+damp_time = 2.0  # damping time before zero torque [s]
+max_velocity = 25.0  # abort above this joint speed [rad/s]
+max_torque = 50.0  # abort above this estimated joint torque [N m]
+comm_timeout = 0.1  # abort when no state arrives for this long [s]
+power_protect = 10  # unitree Safety::PowerProtect level 1..10, 0 disables it
+data_dir = "data"  # recordings, relative to the working directory
+
+[limits]  # joint position limits [low, high] [rad], abort outside them (URDF, as in pace-mjlab)
+hip = [-1.2217, 1.2217]
+thigh = [-2.0944, 4.1888]
+calf = [-2.7751, -0.6458]
+
+[chirp]
+duration = 20.0  # [s]
+f0 = 0.1  # start frequency [Hz]
+f1 = 2.0  # end frequency [Hz]
+center = [-0.45, 0.6, -1.7]  # [rad], right leg [hip, thigh, calf], hip mirrored on the left
+amplitude = [0.4, 0.25, -0.8]  # [rad], mirrored like center
+kp = [40.0, 40.0, 40.0]  # [N m/rad], same on all legs
+kd = [2.0, 2.0, 2.0]  # [N m s/rad], same on all legs
+
+[step_thigh_calf]
+duration = 20.0  # [s]
+hold = 1.0  # time on each level [s]
+scales = [1.0, 0.4, 0.8, 0.6]  # level k is (-1)^k * scales[k % len(scales)]
+center = [-0.45, 0.6, -1.7]  # [rad], right leg [hip, thigh, calf], hip mirrored on the left
+amplitude = [0.0, 0.25, -0.55]  # [rad], mirrored like center
+kp = [75.0, 75.0, 75.0]  # [N m/rad], same on all legs
+kd = [1.5, 0.5, 0.5]  # [N m s/rad], same on all legs
+
+[step_hip]
+duration = 20.0  # [s]
+hold = 1.0  # time on each level [s]
+scales = [1.0, 0.4, 0.8, 0.6]  # level k is (-1)^k * scales[k % len(scales)]
+center = [-0.5, 0.6, -1.7]  # [rad], right leg [hip, thigh, calf], hip mirrored on the left
+amplitude = [-0.15, 0.0, 0.0]  # [rad], mirrored like center
+kp = [250.0, 75.0, 75.0]  # [N m/rad], same on all legs
+kd = [0.6, 1.5, 1.5]  # [N m s/rad], same on all legs

@@ -1,0 +1,111 @@
+#include <doctest/doctest.h>
+
+#include "controller.h"
+#include "excitation.h"
+#include "fake_robot.h"
+
+using namespace aliengo;
+
+namespace {
+
+ExcitationConfig short_chirp() {
+    ExcitationConfig e = default_config().excitation(ExcitationType::Chirp);
+    e.duration = 1.0;
+    return e;
+}
+
+CommonConfig fast_common() {
+    CommonConfig c;
+    c.ramp_time = 0.5;
+    c.settle_timeout = 1.0;
+    c.stop_hold = 0.1;
+    c.damp_time = 0.1;
+    return c;
+}
+
+// Ticks the controller on the fake robot; returns the number of ticks until Idle (or max_ticks).
+int run(Controller &controller, FakeRobot &robot, int max_ticks, bool fresh = true) {
+    for (int i = 0; i < max_ticks; ++i) {
+        RobotState state;
+        robot.read(state);
+        robot.step(controller.tick(state, fresh, i * kDt));
+        if (controller.idle()) {
+            return i;
+        }
+    }
+    return max_ticks;
+}
+
+} // namespace
+
+TEST_CASE("a run ramps, settles, records every sample and frees the legs") {
+    FakeRobot robot;
+    Controller controller(fast_common());
+    run(controller, robot, 5); // connect
+    REQUIRE_FALSE(controller.start(short_chirp()).has_value());
+    CHECK(controller.snapshot().phase == Phase::Ramp);
+    run(controller, robot, 5000);
+    CHECK(controller.idle());
+    CHECK_FALSE(controller.snapshot().aborted);
+
+    std::optional<Recording> recording = controller.take_finished();
+    REQUIRE(recording.has_value());
+    CHECK(recording->rows() == 500);
+    CHECK(recording->at(0, 0) == 0.0);
+    CHECK(recording->at(499, 0) == doctest::Approx(499 * kDt));
+    // des_dof_pos of row 0 is the first pose; dof_pos follows it
+    const JointArray pose = first_pose(short_chirp());
+    CHECK(recording->at(0, 2 + kNumJoints) == doctest::Approx(pose[0]));
+    CHECK(recording->at(0, 2) == doctest::Approx(pose[0]).epsilon(0.05));
+    CHECK_FALSE(controller.take_finished().has_value());
+}
+
+TEST_CASE("an abort damps, frees and discards the recording") {
+    FakeRobot robot;
+    Controller controller(fast_common());
+    run(controller, robot, 5);
+    REQUIRE_FALSE(controller.start(short_chirp()).has_value());
+    run(controller, robot, 400); // into the excitation
+    controller.abort("test");
+    RobotState state;
+    robot.read(state);
+    robot.step(controller.tick(state, true, 0.0));
+    CHECK(controller.snapshot().phase == Phase::Damp);
+    run(controller, robot, 1000);
+    CHECK(controller.idle());
+    CHECK(controller.snapshot().aborted);
+    CHECK_FALSE(controller.take_finished().has_value());
+}
+
+TEST_CASE("communication loss aborts") {
+    FakeRobot robot;
+    Controller controller(fast_common());
+    run(controller, robot, 5);
+    REQUIRE_FALSE(controller.start(short_chirp()).has_value());
+    run(controller, robot, 1000, false);
+    CHECK(controller.snapshot().message.find("communication lost") != std::string::npos);
+    CHECK_FALSE(controller.take_finished().has_value());
+}
+
+TEST_CASE("an unreachable first pose aborts after the settle timeout") {
+    FakeRobot robot;
+    Controller controller(fast_common());
+    run(controller, robot, 5);
+    ExcitationConfig e = short_chirp();
+    e.kp = {0.0, 0.0, 0.0}; // no stiffness, the legs never get there
+    REQUIRE_FALSE(controller.start(e).has_value());
+    run(controller, robot, 5000);
+    CHECK(controller.snapshot().message.find("first pose not reached") != std::string::npos);
+    CHECK_FALSE(controller.take_finished().has_value());
+}
+
+TEST_CASE("start is refused without state and outside the limits") {
+    FakeRobot robot;
+    Controller controller(fast_common());
+    CHECK(controller.start(short_chirp()).has_value()); // nothing received yet
+    run(controller, robot, 5);
+    ExcitationConfig e = short_chirp();
+    e.center[2] = -3.0;
+    CHECK(controller.start(e).has_value());
+    CHECK(controller.idle());
+}

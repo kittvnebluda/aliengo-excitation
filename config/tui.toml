@@ -1,0 +1,21 @@
+# aliengo-excitation TUI hotkeys: action = "key" or ["key", ...].
+# Keys: one character (case-sensitive) or Space, Enter, Escape, Tab, Backspace, ArrowUp, ArrowDown, ArrowLeft,
+# ArrowRight, PageUp, PageDown, Home, End, F1..F12. Ctrl+C always quits (freeing the legs first), Ctrl+Z is ignored.
+
+[hotkeys]
+tab_chirp = "1"
+tab_step_thigh_calf = "2"
+tab_step_hip = "3"
+tab_joints = "4"
+next_field = ["j", "ArrowDown"]
+prev_field = ["k", "ArrowUp"]
+increase = ["l", "ArrowRight"]
+decrease = ["h", "ArrowLeft"]
+increase_coarse = "L"
+decrease_coarse = "H"
+start = "s"
+confirm = "y"
+abort = ["Space", "Escape"]
+save_config = "w"
+reload_config = "r"
+quit = "q"
