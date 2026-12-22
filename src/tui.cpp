@@ -6,6 +6,7 @@
 #include <cmath>
 #include <format>
 #include <functional>
+#include <numbers>
 #include <optional>
 #include <string>
 #include <thread>
@@ -23,7 +24,7 @@ namespace {
 
 using namespace ftxui;
 
-constexpr int kJointsTab = 3;
+constexpr int kStateTab = 3;
 constexpr auto kRefreshPeriod = std::chrono::milliseconds(50);
 
 struct Field {
@@ -142,12 +143,12 @@ class Tui {
         case Action::TabChirp:
         case Action::TabStepThighCalf:
         case Action::TabStepHip:
-        case Action::TabJoints:
+        case Action::TabState:
             tab_ = static_cast<int>(action) - static_cast<int>(Action::TabChirp);
             break;
         case Action::NextField:
         case Action::PrevField:
-            if (tab_ != kJointsTab) {
+            if (tab_ != kStateTab) {
                 const int count = static_cast<int>(fields(current()).size());
                 int &selected = selected_[tab_];
                 selected = (selected + (action == Action::NextField ? 1 : count - 1)) % count;
@@ -166,8 +167,8 @@ class Tui {
             change(-10.0);
             break;
         case Action::Start:
-            if (tab_ == kJointsTab) {
-                message_ = "the joints tab only shows the joints: start from an excitation tab";
+            if (tab_ == kStateTab) {
+                message_ = "the state tab only shows the robot state: start from an excitation tab";
             } else if (!controller_.idle()) {
                 message_ = "a run is in progress";
             } else {
@@ -235,7 +236,7 @@ class Tui {
     ExcitationConfig &current() { return config_.excitations[static_cast<std::size_t>(tab_)]; }
 
     void change(double steps) {
-        if (tab_ == kJointsTab) {
+        if (tab_ == kStateTab) {
             return;
         }
         std::vector<Field> list = fields(current());
@@ -250,8 +251,8 @@ class Tui {
     Element render() {
         const Snapshot snapshot = controller_.snapshot();
         sync_controller_message(snapshot);
-        Element body = tab_ == kJointsTab
-                           ? render_joints_tab(snapshot)
+        Element body = tab_ == kStateTab
+                           ? render_state_tab(snapshot)
                            : hbox({render_params() | size(WIDTH, EQUAL, 44), separator(),
                                    vbox({render_status(snapshot), separator(), render_joint_table(snapshot)}) | flex});
         return vbox({render_tabs(), separator(), body | flex, separator(), text(message_) | bold, separator(),
@@ -262,9 +263,9 @@ class Tui {
     Element render_tabs() {
         Elements tabs;
         constexpr std::array<Action, 4> kTabs = {Action::TabChirp, Action::TabStepThighCalf, Action::TabStepHip,
-                                                 Action::TabJoints};
+                                                 Action::TabState};
         for (int i = 0; i < 4; ++i) {
-            const std::string label = i == kJointsTab ? "joints" : std::string(excitation_name(kExcitationTypes[i]));
+            const std::string label = i == kStateTab ? "state" : std::string(excitation_name(kExcitationTypes[i]));
             Element tab = text(std::format(" {} [{}] ", label, hotkeys_.keys(kTabs[i])));
             tabs.push_back(i == tab_ ? tab | inverted | bold : tab);
         }
@@ -331,7 +332,7 @@ class Tui {
         return vbox(std::move(rows));
     }
 
-    Element render_joints_tab(const Snapshot &s) {
+    Element render_state_tab(const Snapshot &s) {
         const CommStats comm = robot_.stats();
         Elements rows;
         rows.push_back(
@@ -351,6 +352,12 @@ class Tui {
                 text(std::format(" {:+.2f}", lim[1])) | dim,
                 text(std::format("   q {:+.3f}  dq {:+7.2f}  tau {:+6.2f}", q, s.state.dq[j], s.state.tau[j])),
             }));
+        }
+        rows.push_back(separator());
+        constexpr std::array<std::string_view, 3> kAngles = {"roll", "pitch", "yaw"};
+        for (std::size_t i = 0; i < kAngles.size(); ++i) {
+            rows.push_back(
+                text(std::format("IMU {:<12}{:+7.1f} deg", kAngles[i], s.state.rpy[i] * 180.0 / std::numbers::pi)));
         }
         return vbox(std::move(rows)) | yframe;
     }

@@ -61,6 +61,9 @@ class UnitreeRobot : public Robot {
             state.dq[j] = motor.dq;
             state.tau[j] = motor.tauEst;
         }
+        for (std::size_t i = 0; i < state.rpy.size(); ++i) {
+            state.rpy[i] = low_state_.imu.rpy[i];
+        }
         const std::uint64_t received = udp_.udpState.RecvCount;
         const bool fresh = received != last_received_;
         last_received_ = received;

@@ -6,7 +6,7 @@
 tab_chirp = "1"
 tab_step_thigh_calf = "2"
 tab_step_hip = "3"
-tab_joints = "4"
+tab_state = "4"
 next_field = ["j", "ArrowDown"]
 prev_field = ["k", "ArrowUp"]
 increase = ["l", "ArrowRight"]

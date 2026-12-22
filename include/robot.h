@@ -8,9 +8,10 @@
 namespace aliengo {
 
 struct RobotState {
-    JointArray q{};   // [rad]
-    JointArray dq{};  // [rad/s]
-    JointArray tau{}; // estimated joint torque [N m]
+    JointArray q{};              // [rad]
+    JointArray dq{};             // [rad/s]
+    JointArray tau{};            // estimated joint torque [N m]
+    std::array<double, 3> rpy{}; // IMU roll, pitch, yaw [rad]
 };
 
 enum class CommandMode {
