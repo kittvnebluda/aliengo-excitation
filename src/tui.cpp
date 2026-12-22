@@ -70,7 +70,7 @@ class Tui {
     Tui(Controller &controller, Session &session, const Robot &robot, Config &config,
         const std::filesystem::path &config_path, const Hotkeys &hotkeys)
         : controller_(controller), session_(session), robot_(robot), config_(config), config_path_(config_path),
-          hotkeys_(hotkeys), screen_(ScreenInteractive::Fullscreen()) {
+          hotkeys_(hotkeys), saved_config_(to_toml(config)), screen_(ScreenInteractive::Fullscreen()) {
         if (const auto interrupted = interrupted_recordings(config_.common.data_dir); !interrupted.empty()) {
             message_ = std::format("{} interrupted recording(s) kept in {}, last {}", interrupted.size(),
                                    (std::filesystem::path(config_.common.data_dir) / ".partial").string(),
@@ -191,6 +191,7 @@ class Tui {
         case Action::SaveConfig:
             try {
                 save_config(config_, config_path_);
+                saved_config_ = to_toml(config_);
                 message_ = "config saved to " + config_path_.string();
             } catch (const std::exception &error) {
                 message_ = std::format("config not saved: {}", error.what());
@@ -199,6 +200,7 @@ class Tui {
         case Action::ReloadConfig:
             try {
                 config_ = load_config(config_path_);
+                saved_config_ = to_toml(config_);
                 controller_.set_common(config_.common);
                 selected_ = {};
                 message_ = "config reloaded from " + config_path_.string();
@@ -267,6 +269,10 @@ class Tui {
             tabs.push_back(i == tab_ ? tab | inverted | bold : tab);
         }
         tabs.push_back(filler());
+        if (to_toml(config_) != saved_config_) {
+            tabs.push_back(text(std::format(" unsaved config changes ({} saves) ", hotkeys_.keys(Action::SaveConfig))) |
+                           color(Color::Yellow));
+        }
         tabs.push_back(text(std::format("robot: {} ", robot_.name())));
         return hbox(std::move(tabs));
     }
@@ -378,6 +384,7 @@ class Tui {
     Config &config_;
     std::filesystem::path config_path_;
     const Hotkeys &hotkeys_;
+    std::string saved_config_; // the config file as last saved or loaded
     ScreenInteractive screen_;
     int tab_ = 0;
     std::array<int, 3> selected_{};
