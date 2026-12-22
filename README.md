@@ -22,8 +22,9 @@ Target = center + amplitude · signal(t), t = k · 0.002 s, with `chirp` / `step
 ## Data
 
 CSV: `time`, `wall_time`, then `dof_pos/`, `des_dof_pos/`, `dof_vel/`, `tau_est/<joint>` in pace-mjlab's (and the
-SDK's) joint order. Row k pairs target k with the state measured on the next tick. The sidecar holds `excitation`,
-`joint_order`, `kp`, `kd` and the config. Read with pace-mjlab's `fit.py --data <file>.csv`.
+SDK's) joint order. Row k holds the state read on tick k and the target sent on it, as pace-sim2real's data
+collection (position before `env.step`, target of that step). The sidecar holds `excitation`, `joint_order`, `kp`,
+`kd` and the config. Read with pace-mjlab's `fit.py --data <file>.csv`.
 
 ## Build
 

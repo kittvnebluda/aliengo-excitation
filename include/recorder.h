@@ -19,8 +19,8 @@ class Recording {
     Recording() = default;
     explicit Recording(const ExcitationConfig &excitation);
 
-    // Row k: the target sent at tick k and the state measured after it (one tick later), like pace-mjlab's
-    // collect_data records the position after the simulation step.
+    // Row k: the state read on tick k and the target sent on that tick, as pace-sim2real's data_collection records
+    // the position before env.step with the target of that step.
     void record(std::size_t k, double wall_time, const JointArray &target, const RobotState &state);
 
     const ExcitationConfig &excitation() const { return excitation_; }

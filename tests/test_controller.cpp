@@ -4,6 +4,8 @@
 #include "excitation.h"
 #include "fake_robot.h"
 
+#include <vector>
+
 using namespace aliengo;
 
 namespace {
@@ -58,6 +60,33 @@ TEST_CASE("a run ramps, settles, records every sample and frees the legs") {
     CHECK(recording->at(0, 2 + kNumJoints) == doctest::Approx(pose[0]));
     CHECK(recording->at(0, 2) == doctest::Approx(pose[0]).epsilon(0.05));
     CHECK_FALSE(controller.take_finished().has_value());
+}
+
+TEST_CASE("row k holds the state read on tick k and the target sent on it") {
+    FakeRobot robot;
+    Controller controller(fast_common());
+    run(controller, robot, 5);
+    REQUIRE_FALSE(controller.start(short_chirp()).has_value());
+    // keep what each excitation tick read and sent
+    std::vector<double> read_q, sent_q;
+    for (int i = 0; i < 5000 && !controller.idle(); ++i) {
+        RobotState state;
+        robot.read(state);
+        const bool exciting = controller.snapshot().phase == Phase::Excite;
+        const RobotCommand command = controller.tick(state, true, i * kDt);
+        if (exciting) {
+            read_q.push_back(state.q[1]);
+            sent_q.push_back(command.q[1]);
+        }
+        robot.step(command);
+    }
+    const std::optional<Recording> recording = controller.take_finished();
+    REQUIRE(recording.has_value());
+    REQUIRE(recording->rows() == read_q.size());
+    for (std::size_t k = 0; k < read_q.size(); k += 50) {
+        CHECK(recording->at(k, 2 + 1) == read_q[k]);              // dof_pos/FR_thigh_joint
+        CHECK(recording->at(k, 2 + kNumJoints + 1) == sent_q[k]); // des_dof_pos/FR_thigh_joint
+    }
 }
 
 TEST_CASE("an abort damps, frees and discards the recording") {

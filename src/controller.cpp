@@ -133,19 +133,15 @@ RobotCommand Controller::tick(const RobotState &state, bool fresh, double wall_t
     }
 
     case Phase::Excite: {
-        // row k pairs target k with the state measured after it was sent, one tick later
-        if (excite_tick_ > 0) {
-            recording_.record(excite_tick_ - 1, wall_time - excite_start_wall_, target_, state_);
-        }
-        const std::size_t n = num_samples(excitation_);
-        if (excite_tick_ == n) {
+        // row k: the state read on this tick with the target sent on it, like pace-sim2real's data collection
+        target_ = target(excitation_, sample_time(excite_tick_));
+        recording_.record(excite_tick_, wall_time - excite_start_wall_, target_, state_);
+        ++excite_tick_;
+        if (excite_tick_ == num_samples(excitation_)) {
             completed_ = true;
             message_ = std::format("{} finished, freeing the legs", excitation_name(excitation_.type));
             enter(Phase::Hold);
-            return hold_command(target_);
         }
-        target_ = target(excitation_, sample_time(excite_tick_));
-        ++excite_tick_;
         return hold_command(target_);
     }
 
