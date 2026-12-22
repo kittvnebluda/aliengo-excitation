@@ -2,15 +2,34 @@
 
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
+#include <vector>
 
 #include "recorder.h"
 
 using namespace aliengo;
 
-TEST_CASE("CSV has the pace-mjlab columns and a sidecar with per-joint gains") {
+namespace {
+
+std::vector<std::string> lines(const std::filesystem::path &path) {
+    std::ifstream file(path);
+    std::vector<std::string> out;
+    for (std::string line; std::getline(file, line);) {
+        out.push_back(line);
+    }
+    return out;
+}
+
+std::string text(const std::filesystem::path &path) {
+    std::ifstream file(path);
+    return {std::istreambuf_iterator<char>(file), {}};
+}
+
+// A step_hip recording of three rows, the first two recorded.
+Recording two_rows() {
     ExcitationConfig e = default_config().excitation(ExcitationType::StepHip);
-    e.duration = 0.004; // two rows
+    e.duration = 0.006;
     Recording recording(e);
     RobotState state;
     state.q[0] = 0.25;
@@ -19,27 +38,77 @@ TEST_CASE("CSV has the pace-mjlab columns and a sidecar with per-joint gains") {
     target[0] = 0.5;
     recording.record(0, 0.0, target, state);
     recording.record(1, 0.002, target, state);
+    return recording;
+}
 
+std::filesystem::path fresh_dir() {
     const auto dir = std::filesystem::temp_directory_path() / "aliengo_excitation_recorder";
     std::filesystem::remove_all(dir);
-    const std::filesystem::path csv = save_recording(recording, dir);
-    CHECK(csv.filename().string().starts_with("step_hip_"));
+    return dir;
+}
 
-    std::ifstream file(csv);
-    std::string header, row;
-    std::getline(file, header);
-    std::getline(file, row);
-    CHECK(header.starts_with("time,wall_time,dof_pos/FR_hip_joint,"));
-    CHECK(header.find("des_dof_pos/FR_hip_joint") != std::string::npos);
-    CHECK(header.ends_with("tau_est/RL_calf_joint"));
-    CHECK(row.starts_with("0,0,0.25,"));
-    CHECK(row.ends_with(",-3.5"));
+} // namespace
 
+TEST_CASE("the partial file streams the rows with the pace-mjlab columns, finish files it") {
+    const auto dir = fresh_dir();
+    Recording recording = two_rows();
+    PartialWriter writer(recording, dir);
+    const std::filesystem::path part = writer.part_path();
+    CHECK(part.parent_path() == dir / ".partial");
+    CHECK(part.filename().string().starts_with("step_hip_"));
+    CHECK(part.string().ends_with(".csv.part"));
+
+    writer.flush();
+    std::vector<std::string> rows = lines(part);
+    REQUIRE(rows.size() == 3);
+    CHECK(rows[0].starts_with("time,wall_time,dof_pos/FR_hip_joint,"));
+    CHECK(rows[0].find("des_dof_pos/FR_hip_joint") != std::string::npos);
+    CHECK(rows[0].ends_with("tau_est/RL_calf_joint"));
+    CHECK(rows[1].starts_with("0,0,0.25,"));
+    CHECK(rows[1].ends_with(",-3.5"));
+    CHECK(interrupted_recordings(dir) == std::vector<std::filesystem::path>{part});
+
+    recording.record(2, 0.004, {}, {});
+    const std::filesystem::path csv = writer.finish();
+    CHECK(csv.parent_path() == dir);
+    CHECK(lines(csv).size() == 4);
+    CHECK_FALSE(std::filesystem::exists(part));
     std::filesystem::path sidecar = csv;
     sidecar.replace_extension(".toml");
-    const std::string toml = sidecar_toml(recording);
+    const std::string toml = text(sidecar);
     CHECK(toml.find("excitation = \"step_hip\"") != std::string::npos);
     CHECK(toml.find("kp = [250.0, 75.0, 75.0, 250.0,") != std::string::npos);
-    CHECK(std::filesystem::exists(sidecar));
+    CHECK(interrupted_recordings(dir).empty());
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("an aborted run keeps its rows, marked with the reason") {
+    const auto dir = fresh_dir();
+    PartialWriter writer(two_rows(), dir);
+    const std::filesystem::path csv = writer.abort("abort key \"test\"");
+    CHECK(csv.parent_path() == dir / ".partial");
+    CHECK(csv.string().ends_with(".aborted.csv"));
+    CHECK(lines(csv).size() == 3);
+    std::filesystem::path sidecar = csv;
+    sidecar.replace_extension(".toml");
+    const std::string toml = text(sidecar);
+    CHECK(toml.find("aborted = \"abort key \\\"test\\\"\"") != std::string::npos);
+    CHECK(toml.find("rows = 2") != std::string::npos);
+    // the extra keys stay top-level, before the config table
+    CHECK(toml.find("aborted =") < toml.find("[step_hip]"));
+    CHECK(interrupted_recordings(dir).empty());
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("a writer that is never finished leaves its partial file") {
+    const auto dir = fresh_dir();
+    std::filesystem::path part;
+    {
+        PartialWriter writer(two_rows(), dir);
+        part = writer.part_path();
+    }
+    CHECK(std::filesystem::exists(part));
+    CHECK(lines(part).size() == 3);
+    CHECK(interrupted_recordings(dir).size() == 1);
     std::filesystem::remove_all(dir);
 }

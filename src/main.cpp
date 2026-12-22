@@ -16,6 +16,7 @@
 #include "fake_robot.h"
 #include "hotkeys.h"
 #include "recorder.h"
+#include "session.h"
 #include "tui.h"
 
 #ifdef ALIENGO_WITH_SDK
@@ -133,7 +134,8 @@ int main(int argc, char **argv) {
         r.write(controller.tick(state, fresh, wall_time));
     });
 
-    run_tui(controller, *robot, config, args->config, *hotkeys);
+    Session session(controller);
+    run_tui(controller, session, *robot, config, args->config, *hotkeys);
 
     // The TUI is gone (quit, ssh hangup or a signal): free the legs before stopping the control loop.
     controller.abort(g_signal ? std::format("signal {}", g_signal.load()) : "TUI closed");
@@ -141,13 +143,9 @@ int main(int argc, char **argv) {
     while (!controller.idle() && std::chrono::steady_clock::now() < deadline) {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
-    // a run that finished before the TUI went away is complete: keep it
-    if (std::optional<Recording> recording = controller.take_finished()) {
-        try {
-            std::cerr << "saved " << save_recording(*recording, config.common.data_dir).string() << "\n";
-        } catch (const std::exception &error) {
-            std::cerr << "save failed: " << error.what() << "\n";
-        }
+    // file the run that was going on: complete (it finished before the TUI went away) or aborted
+    if (std::optional<std::string> message = session.poll()) {
+        std::cerr << *message << "\n";
     }
     robot->stop();
     return 0;

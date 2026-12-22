@@ -24,6 +24,7 @@ add_library(excitation_core STATIC
   src/excitation.cpp
   src/fake_robot.cpp
   src/recorder.cpp
+  src/session.cpp
 )
 target_include_directories(excitation_core PUBLIC include)
 find_package(Threads REQUIRED)

@@ -50,16 +50,18 @@ TEST_CASE("a run ramps, settles, records every sample and frees the legs") {
     CHECK(controller.idle());
     CHECK_FALSE(controller.snapshot().aborted);
 
-    std::optional<Recording> recording = controller.take_finished();
-    REQUIRE(recording.has_value());
-    CHECK(recording->rows() == 500);
-    CHECK(recording->at(0, 0) == 0.0);
-    CHECK(recording->at(499, 0) == doctest::Approx(499 * kDt));
+    std::optional<RunResult> result = controller.take_result();
+    REQUIRE(result.has_value());
+    CHECK_FALSE(result->aborted);
+    const Recording &recording = result->recording;
+    CHECK(recording.rows() == 500);
+    CHECK(recording.at(0, 0) == 0.0);
+    CHECK(recording.at(499, 0) == doctest::Approx(499 * kDt));
     // des_dof_pos of row 0 is the first pose; dof_pos follows it
     const JointArray pose = first_pose(short_chirp());
-    CHECK(recording->at(0, 2 + kNumJoints) == doctest::Approx(pose[0]));
-    CHECK(recording->at(0, 2) == doctest::Approx(pose[0]).epsilon(0.05));
-    CHECK_FALSE(controller.take_finished().has_value());
+    CHECK(recording.at(0, 2 + kNumJoints) == doctest::Approx(pose[0]));
+    CHECK(recording.at(0, 2) == doctest::Approx(pose[0]).epsilon(0.05));
+    CHECK_FALSE(controller.take_result().has_value());
 }
 
 TEST_CASE("row k holds the state read on tick k and the target sent on it") {
@@ -67,29 +69,28 @@ TEST_CASE("row k holds the state read on tick k and the target sent on it") {
     Controller controller(fast_common());
     run(controller, robot, 5);
     REQUIRE_FALSE(controller.start(short_chirp()).has_value());
-    // keep what each excitation tick read and sent
+    // tick until the excitation records, keeping what each tick read and sent
     std::vector<double> read_q, sent_q;
-    for (int i = 0; i < 5000 && !controller.idle(); ++i) {
+    for (int i = 0; i < 5000 && controller.recording().rows() < 10; ++i) {
         RobotState state;
         robot.read(state);
-        const bool exciting = controller.snapshot().phase == Phase::Excite;
+        const std::size_t before = controller.recording().rows();
         const RobotCommand command = controller.tick(state, true, i * kDt);
-        if (exciting) {
+        if (controller.recording().rows() > before) {
             read_q.push_back(state.q[1]);
             sent_q.push_back(command.q[1]);
         }
         robot.step(command);
     }
-    const std::optional<Recording> recording = controller.take_finished();
-    REQUIRE(recording.has_value());
-    REQUIRE(recording->rows() == read_q.size());
-    for (std::size_t k = 0; k < read_q.size(); k += 50) {
-        CHECK(recording->at(k, 2 + 1) == read_q[k]);              // dof_pos/FR_thigh_joint
-        CHECK(recording->at(k, 2 + kNumJoints + 1) == sent_q[k]); // des_dof_pos/FR_thigh_joint
+    const Recording recording = controller.recording();
+    REQUIRE(recording.rows() == 10);
+    for (std::size_t k = 0; k < 10; ++k) {
+        CHECK(recording.at(k, 2 + 1) == read_q[k]);              // dof_pos/FR_thigh_joint
+        CHECK(recording.at(k, 2 + kNumJoints + 1) == sent_q[k]); // des_dof_pos/FR_thigh_joint
     }
 }
 
-TEST_CASE("an abort damps, frees and discards the recording") {
+TEST_CASE("an abort damps, frees and reports the rows recorded so far") {
     FakeRobot robot;
     Controller controller(fast_common());
     run(controller, robot, 5);
@@ -103,7 +104,12 @@ TEST_CASE("an abort damps, frees and discards the recording") {
     run(controller, robot, 1000);
     CHECK(controller.idle());
     CHECK(controller.snapshot().aborted);
-    CHECK_FALSE(controller.take_finished().has_value());
+    std::optional<RunResult> result = controller.take_result();
+    REQUIRE(result.has_value());
+    CHECK(result->aborted);
+    CHECK(result->reason == "test");
+    CHECK(result->recording.rows() > 0);
+    CHECK(result->recording.rows() < 500);
 }
 
 TEST_CASE("communication loss aborts") {
@@ -113,7 +119,7 @@ TEST_CASE("communication loss aborts") {
     REQUIRE_FALSE(controller.start(short_chirp()).has_value());
     run(controller, robot, 1000, false);
     CHECK(controller.snapshot().message.find("communication lost") != std::string::npos);
-    CHECK_FALSE(controller.take_finished().has_value());
+    CHECK(controller.take_result()->aborted);
 }
 
 TEST_CASE("an unreachable first pose aborts after the settle timeout") {
@@ -125,7 +131,10 @@ TEST_CASE("an unreachable first pose aborts after the settle timeout") {
     REQUIRE_FALSE(controller.start(e).has_value());
     run(controller, robot, 5000);
     CHECK(controller.snapshot().message.find("first pose not reached") != std::string::npos);
-    CHECK_FALSE(controller.take_finished().has_value());
+    const std::optional<RunResult> result = controller.take_result();
+    REQUIRE(result.has_value());
+    CHECK(result->aborted);
+    CHECK(result->recording.rows() == 0);
 }
 
 TEST_CASE("start is refused without state and outside the limits") {

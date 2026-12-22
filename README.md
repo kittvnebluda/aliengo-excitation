@@ -15,7 +15,12 @@ Options: `--config config/excitations.toml`, `--hotkeys config/tui.toml`, `--wri
 
 A run ramps to the first pose, waits for every joint to settle, excites for `duration`, holds, damps, frees the legs
 and saves `data/<excitation>_<YYYYmmdd_HHMMSS>.csv` with a `.toml` sidecar. An abort (hotkey, limit, speed, torque,
-comm loss, quit, ssh hangup) damps and frees the legs and saves nothing.
+comm loss, quit, ssh hangup) damps and frees the legs; its rows so far go to `data/.partial/<stem>.aborted.csv`, the
+reason in `<stem>.aborted.toml`, never into `data/`.
+
+While a run records, its rows are streamed to `data/.partial/<stem>.csv.part` (synced every 0.1 s). If the program
+dies (the SDK's `PowerProtect` calls `exit()` when it trips, a crash, `kill -9`, power loss) that file stays, and the
+TUI lists it at the next start. Files written under `sudo` belong to the invoking user.
 
 Target = center + amplitude · signal(t), t = k · 0.002 s, with `chirp` / `steps` from pace-mjlab's `excitation.py`.
 
@@ -24,7 +29,7 @@ Target = center + amplitude · signal(t), t = k · 0.002 s, with `chirp` / `step
 CSV: `time`, `wall_time`, then `dof_pos/`, `des_dof_pos/`, `dof_vel/`, `tau_est/<joint>` in pace-mjlab's (and the
 SDK's) joint order. Row k holds the state read on tick k and the target sent on it, as pace-sim2real's data
 collection (position before `env.step`, target of that step). The sidecar holds `excitation`, `joint_order`, `kp`,
-`kd` and the config. Read with pace-mjlab's `fit.py --data <file>.csv`.
+`kd` and the config. Read with pace-mjlab's `fit.py --data <file>.csv`; its loader also reads `.csv.part` files.
 
 ## Build
 

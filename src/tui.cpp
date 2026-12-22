@@ -67,10 +67,16 @@ std::string format_value(double value) { return std::format("{:+.3f}", value); }
 
 class Tui {
   public:
-    Tui(Controller &controller, const Robot &robot, Config &config, const std::filesystem::path &config_path,
-        const Hotkeys &hotkeys)
-        : controller_(controller), robot_(robot), config_(config), config_path_(config_path), hotkeys_(hotkeys),
-          screen_(ScreenInteractive::Fullscreen()) {}
+    Tui(Controller &controller, Session &session, const Robot &robot, Config &config,
+        const std::filesystem::path &config_path, const Hotkeys &hotkeys)
+        : controller_(controller), session_(session), robot_(robot), config_(config), config_path_(config_path),
+          hotkeys_(hotkeys), screen_(ScreenInteractive::Fullscreen()) {
+        if (const auto interrupted = interrupted_recordings(config_.common.data_dir); !interrupted.empty()) {
+            message_ = std::format("{} interrupted recording(s) kept in {}, last {}", interrupted.size(),
+                                   (std::filesystem::path(config_.common.data_dir) / ".partial").string(),
+                                   interrupted.back().filename().string());
+        }
+    }
 
     void run() {
         // Ctrl+C quits through the controller; Ctrl+Z must not suspend the process with the control loop in it.
@@ -92,15 +98,12 @@ class Tui {
     }
 
   private:
-    // UI thread, every refresh: save a finished run, quit once idle.
+    // UI thread, every refresh: file a run that ended, quit once idle.
     void poll() {
-        if (std::optional<Recording> recording = controller_.take_finished()) {
-            try {
-                const std::filesystem::path path = save_recording(*recording, config_.common.data_dir);
-                message_ = std::format("saved {} ({} rows)", path.string(), recording->rows());
-            } catch (const std::exception &error) {
-                message_ = std::format("SAVE FAILED: {}", error.what());
-            }
+        // the controller's own message (e.g. the abort reason) first, the file it ended up in after it
+        sync_controller_message(controller_.snapshot());
+        if (std::optional<std::string> message = session_.poll()) {
+            message_ = *message;
         }
         if (quit_requested_ && controller_.idle()) {
             screen_.Exit();
@@ -175,7 +178,7 @@ class Tui {
             if (armed_) {
                 const ExcitationConfig excitation = config_.excitation(*armed_);
                 armed_.reset();
-                if (auto error = controller_.start(excitation)) {
+                if (auto error = session_.start(excitation, config_.common.data_dir)) {
                     message_ = "cannot start: " + *error;
                 }
             }
@@ -207,6 +210,14 @@ class Tui {
         }
     }
 
+    // Shows a new controller message (start, finish, abort reason) once.
+    void sync_controller_message(const Snapshot &snapshot) {
+        if (snapshot.message != last_controller_message_) {
+            last_controller_message_ = snapshot.message;
+            message_ = snapshot.message;
+        }
+    }
+
     void request_quit() {
         if (controller_.idle()) {
             screen_.Exit();
@@ -234,10 +245,7 @@ class Tui {
 
     Element render() {
         const Snapshot snapshot = controller_.snapshot();
-        if (snapshot.message != last_controller_message_) {
-            last_controller_message_ = snapshot.message;
-            message_ = snapshot.message;
-        }
+        sync_controller_message(snapshot);
         Element body = tab_ == kJointsTab
                            ? render_joints_tab(snapshot)
                            : hbox({render_params() | size(WIDTH, EQUAL, 44), separator(),
@@ -363,6 +371,7 @@ class Tui {
     }
 
     Controller &controller_;
+    Session &session_;
     const Robot &robot_;
     Config &config_;
     std::filesystem::path config_path_;
@@ -378,9 +387,9 @@ class Tui {
 
 } // namespace
 
-void run_tui(Controller &controller, const Robot &robot, Config &config, const std::filesystem::path &config_path,
-             const Hotkeys &hotkeys) {
-    Tui(controller, robot, config, config_path, hotkeys).run();
+void run_tui(Controller &controller, Session &session, const Robot &robot, Config &config,
+             const std::filesystem::path &config_path, const Hotkeys &hotkeys) {
+    Tui(controller, session, robot, config, config_path, hotkeys).run();
 }
 
 } // namespace aliengo

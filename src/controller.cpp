@@ -42,6 +42,7 @@ void Controller::abort_locked(const std::string &reason) {
         return;
     }
     aborted_ = true;
+    abort_reason_ = reason;
     message_ = "aborted: " + reason;
     enter(Phase::Damp);
 }
@@ -154,10 +155,9 @@ RobotCommand Controller::tick(const RobotState &state, bool fresh, double wall_t
     case Phase::Damp:
         if (phase_time >= run_common_.damp_time) {
             enter(Phase::Idle);
-            if (completed_ && !aborted_) {
-                finished_ = std::move(recording_);
-                recording_ = Recording();
-            }
+            // moved, not copied: no allocation in the control loop
+            result_ = RunResult{
+                .recording = std::move(recording_), .aborted = aborted_ || !completed_, .reason = abort_reason_};
             return RobotCommand{.mode = CommandMode::Free};
         }
         return RobotCommand{.mode = CommandMode::Damping,
@@ -173,8 +173,8 @@ std::optional<std::string> Controller::start(const ExcitationConfig &excitation)
         if (phase_ != Phase::Idle) {
             return std::format("busy: {}", phase_name(phase_));
         }
-        if (finished_) {
-            return "the last recording is not saved yet";
+        if (result_) {
+            return "the last run is not saved yet";
         }
         if (!ever_fresh_ || static_cast<double>(ticks_since_fresh_) * kDt >= common_.comm_timeout) {
             return "no robot state: not connected";
@@ -199,6 +199,7 @@ std::optional<std::string> Controller::start(const ExcitationConfig &excitation)
     kp_ = same_legs(excitation.kp);
     kd_ = same_legs(excitation.kd);
     aborted_ = false;
+    abort_reason_.clear();
     completed_ = false;
     pending_abort_.reset();
     excite_tick_ = 0;
@@ -220,7 +221,7 @@ Snapshot Controller::snapshot() const {
     s.phase = phase_;
     s.excitation = excitation_.type;
     s.phase_time = static_cast<double>(phase_ticks_) * kDt;
-    s.excite_time = sample_time(std::min(excite_tick_, recording_.capacity()));
+    s.excite_time = sample_time(excite_tick_);
     s.excite_duration = excitation_.duration;
     s.connected = ever_fresh_ && static_cast<double>(ticks_since_fresh_) * kDt < common_.comm_timeout;
     s.aborted = aborted_;
@@ -235,10 +236,15 @@ bool Controller::idle() const {
     return phase_ == Phase::Idle;
 }
 
-std::optional<Recording> Controller::take_finished() {
+Recording Controller::recording() const {
     std::lock_guard lock(mutex_);
-    std::optional<Recording> out = std::move(finished_);
-    finished_.reset();
+    return recording_;
+}
+
+std::optional<RunResult> Controller::take_result() {
+    std::lock_guard lock(mutex_);
+    std::optional<RunResult> out = std::move(result_);
+    result_.reset();
     return out;
 }
 

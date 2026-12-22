@@ -34,9 +34,16 @@ struct Snapshot {
     std::string message; // last event: abort reason, start, finish
 };
 
+// How a run ended, once the controller is back in Idle.
+struct RunResult {
+    Recording recording; // the rows recorded before the end
+    bool aborted = false;
+    std::string reason; // why it was aborted
+};
+
 // The state machine of one excitation run: Idle -> Ramp -> Settle -> Excite -> Hold -> Damp -> Idle.
-// An abort (request, guard or communication loss) in Ramp..Hold goes to Damp and discards the recording.
-// tick() runs in the control loop; start(), abort(), snapshot() and take_finished() come from the UI thread.
+// An abort (request, guard or communication loss) in Ramp..Hold goes to Damp and marks the run aborted.
+// tick() runs in the control loop; start(), abort(), snapshot() and take_result() come from the UI thread.
 class Controller {
   public:
     explicit Controller(const CommonConfig &common);
@@ -49,8 +56,10 @@ class Controller {
     void abort(const std::string &reason);
     Snapshot snapshot() const;
     bool idle() const;
-    // A completed, not aborted run, once the controller is back in Idle; at most once per run.
-    std::optional<Recording> take_finished();
+    // The recording of the current (or last) run, sharing its rows: streamed to disk while it is recorded.
+    Recording recording() const;
+    // How the last run ended, once the controller is back in Idle; at most once per run.
+    std::optional<RunResult> take_result();
     // Guards and timing; takes effect from the next run.
     void set_common(const CommonConfig &common);
 
@@ -81,7 +90,8 @@ class Controller {
     JointArray kd_{};
     std::string message_;
     Recording recording_;
-    std::optional<Recording> finished_;
+    std::string abort_reason_;
+    std::optional<RunResult> result_;
 };
 
 } // namespace aliengo
