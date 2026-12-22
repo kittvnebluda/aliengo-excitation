@@ -2,10 +2,10 @@
 
 #include <cstdlib>
 #include <format>
-#include <fstream>
 #include <stdexcept>
 #include <tuple>
 
+#include <fcntl.h>
 #include <unistd.h>
 
 #include <toml++/toml.hpp>
@@ -289,21 +289,37 @@ std::string to_toml(const Config &config) {
     return out;
 }
 
-void save_config(const Config &config, const std::filesystem::path &path) {
-    // write next to it and rename, so a failed write keeps the old file
+void save_config(const Config &config, const std::filesystem::path &path) { write_file_durably(path, to_toml(config)); }
+
+void write_file_durably(const std::filesystem::path &path, const std::string &text) {
     const std::filesystem::path tmp = path.string() + ".tmp";
-    {
-        std::ofstream file(tmp);
-        if (!file) {
-            throw std::runtime_error(std::format("cannot write {}", tmp.string()));
-        }
-        file << to_toml(config);
-        if (!file) {
-            throw std::runtime_error(std::format("cannot write {}", tmp.string()));
-        }
+    const int fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0) {
+        throw std::runtime_error(std::format("cannot write {}", tmp.string()));
+    }
+    bool ok = true;
+    for (std::size_t done = 0; ok && done < text.size();) {
+        const ssize_t n = ::write(fd, text.data() + done, text.size() - done);
+        ok = n > 0;
+        done += ok ? static_cast<std::size_t>(n) : 0;
+    }
+    ok = ok && ::fsync(fd) == 0;
+    ok = ::close(fd) == 0 && ok;
+    if (!ok) {
+        std::filesystem::remove(tmp);
+        throw std::runtime_error(std::format("cannot write {}", tmp.string()));
     }
     chown_to_sudo_user(tmp);
     std::filesystem::rename(tmp, path);
+    sync_dir(path.parent_path());
+}
+
+void sync_dir(const std::filesystem::path &dir) {
+    const int fd = ::open(dir.empty() ? "." : dir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (fd >= 0) {
+        std::ignore = ::fsync(fd);
+        ::close(fd);
+    }
 }
 
 void chown_to_sudo_user(const std::filesystem::path &path) {

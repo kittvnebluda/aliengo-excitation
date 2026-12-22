@@ -80,6 +80,12 @@ void save_config(const Config &config, const std::filesystem::path &path);
 // Under sudo, gives path to the invoking user (SUDO_UID/SUDO_GID), so files written as root stay theirs.
 void chown_to_sudo_user(const std::filesystem::path &path);
 
+// Writes text to path so that it survives a power cut: into path.tmp, synced to disk, renamed over path, the directory
+// synced. A crash leaves the old file or the new one, never an empty or partial one. Throws on failure.
+void write_file_durably(const std::filesystem::path &path, const std::string &text);
+// Syncs a directory, so files created, renamed or removed in it stay that way after a power cut. Best effort.
+void sync_dir(const std::filesystem::path &dir);
+
 // Number formatting that TOML reads back as a float (always with a '.' or an exponent).
 std::string toml_float(double value);
 

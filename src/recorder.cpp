@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cstdlib>
 #include <format>
-#include <fstream>
 #include <stdexcept>
 
 #include <unistd.h>
@@ -14,19 +13,10 @@ namespace aliengo {
 
 namespace {
 
-void write_file(const std::filesystem::path &path, const std::string &text) {
-    {
-        std::ofstream file(path);
-        file << text;
-        if (!file) {
-            throw std::runtime_error(std::format("cannot write {}", path.string()));
-        }
-    }
-    chown_to_sudo_user(path);
-}
-
 void create_dir(const std::filesystem::path &dir) {
-    std::filesystem::create_directories(dir);
+    if (std::filesystem::create_directories(dir)) {
+        sync_dir(dir.parent_path());
+    }
     chown_to_sudo_user(dir);
 }
 
@@ -127,7 +117,7 @@ PartialWriter::PartialWriter(const Recording &recording, const std::filesystem::
       sidecar_(partial_dir_ / (stem_ + ".toml")) {
     create_dir(data_dir_);
     create_dir(partial_dir_);
-    write_file(sidecar_, sidecar_toml(recording_));
+    write_file_durably(sidecar_, sidecar_toml(recording_));
     file_ = std::fopen(part_.c_str(), "w");
     if (file_ == nullptr) {
         throw std::runtime_error(std::format("cannot write {}", part_.string()));
@@ -141,6 +131,8 @@ PartialWriter::PartialWriter(const Recording &recording, const std::filesystem::
     line += '\n';
     std::fputs(line.c_str(), file_);
     std::fflush(file_);
+    ::fdatasync(::fileno(file_));
+    sync_dir(partial_dir_); // the new .csv.part itself
 
     static const bool registered = std::atexit(flush_active_writer_at_exit) == 0;
     (void)registered;
@@ -197,6 +189,8 @@ void PartialWriter::write_pending_locked() {
 
 void PartialWriter::close_locked() {
     if (file_ != nullptr) {
+        std::fflush(file_);
+        ::fsync(::fileno(file_)); // the rows since the last periodic sync, before the file is renamed
         std::fclose(file_);
         file_ = nullptr;
     }
@@ -218,6 +212,8 @@ std::filesystem::path PartialWriter::finish() {
     const std::filesystem::path csv = data_dir_ / (stem_ + ".csv");
     std::filesystem::rename(sidecar_, data_dir_ / (stem_ + ".toml"));
     std::filesystem::rename(part_, csv);
+    sync_dir(data_dir_);
+    sync_dir(partial_dir_);
     return csv;
 }
 
@@ -238,9 +234,10 @@ std::filesystem::path PartialWriter::abort(const std::string &reason) {
         std::format("aborted = \"{}\"\nrows = {}  # of {}\naborted_at = {}  # excitation time [s]\n", escaped, rows,
                     recording_.capacity(), toml_float(rows ? recording_.at(rows - 1, 0) : 0.0));
     const std::filesystem::path csv = partial_dir_ / (stem_ + ".aborted.csv");
-    write_file(partial_dir_ / (stem_ + ".aborted.toml"), sidecar_toml(recording_, extra));
+    write_file_durably(partial_dir_ / (stem_ + ".aborted.toml"), sidecar_toml(recording_, extra));
     std::filesystem::remove(sidecar_);
     std::filesystem::rename(part_, csv);
+    sync_dir(partial_dir_);
     return csv;
 }
 

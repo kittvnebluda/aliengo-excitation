@@ -41,6 +41,16 @@ Recording two_rows() {
     return recording;
 }
 
+// No write_file_durably temporary left anywhere under dir.
+bool no_temporaries(const std::filesystem::path &dir) {
+    for (const auto &entry : std::filesystem::recursive_directory_iterator(dir)) {
+        if (entry.path().extension() == ".tmp") {
+            return false;
+        }
+    }
+    return true;
+}
+
 std::filesystem::path fresh_dir() {
     const auto dir = std::filesystem::temp_directory_path() / "aliengo_excitation_recorder";
     std::filesystem::remove_all(dir);
@@ -79,6 +89,7 @@ TEST_CASE("the partial file streams the rows with the pace-mjlab columns, finish
     CHECK(toml.find("excitation = \"step_hip\"") != std::string::npos);
     CHECK(toml.find("kp = [250.0, 75.0, 75.0, 250.0,") != std::string::npos);
     CHECK(interrupted_recordings(dir).empty());
+    CHECK(no_temporaries(dir));
     std::filesystem::remove_all(dir);
 }
 
@@ -97,6 +108,7 @@ TEST_CASE("an aborted run keeps its rows, marked with the reason") {
     // the extra keys stay top-level, before the config table
     CHECK(toml.find("aborted =") < toml.find("[step_hip]"));
     CHECK(interrupted_recordings(dir).empty());
+    CHECK(no_temporaries(dir));
     std::filesystem::remove_all(dir);
 }
 

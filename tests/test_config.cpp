@@ -26,6 +26,20 @@ TEST_CASE("config round-trips through TOML") {
     std::filesystem::remove(path);
 }
 
+TEST_CASE("a durable write replaces the file and leaves no temporary") {
+    const auto path = temp_path("aliengo_excitation_durable.txt");
+    write_file_durably(path, "old\n");
+    write_file_durably(path, "new\n");
+    std::ifstream file(path);
+    std::string line;
+    std::getline(file, line);
+    CHECK(line == "new");
+    CHECK_FALSE(std::filesystem::exists(path.string() + ".tmp"));
+    std::filesystem::remove(path);
+    // an unwritable place throws and creates nothing
+    CHECK_THROWS(write_file_durably(temp_path("aliengo_excitation_no_such_dir") / "x.txt", "x"));
+}
+
 TEST_CASE("the shipped config is the built-in default") {
     CHECK(to_toml(load_config("config/excitations.toml")) == to_toml(default_config()));
 }
