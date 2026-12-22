@@ -3,6 +3,8 @@
 #include <atomic>
 #include <chrono>
 #include <csignal>
+#include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <iostream>
@@ -10,6 +12,10 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <tuple>
+
+#include <termios.h>
+#include <unistd.h>
 
 #include "config.h"
 #include "controller.h"
@@ -31,6 +37,33 @@ std::atomic<int> g_signal{0};
 
 // Hangup (ssh lost), Ctrl+C, kill: the TUI loop ends and main frees the legs before exiting.
 void on_signal(int signal) { g_signal = signal; }
+
+// The terminal as it was before the TUI, for an exit() while the TUI runs (e.g. the SDK's PowerProtect): FTXUI only
+// restores it when its loop ends.
+termios g_termios;
+bool g_have_termios = false;
+std::atomic<bool> g_tui_active{false};
+std::string g_partial_dir; // where the streamed recording is
+
+void restore_terminal_at_exit() {
+    if (!g_tui_active.exchange(false)) {
+        return;
+    }
+    constexpr char kRestore[] = "\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?1015l" // mouse reports off
+                                "\x1b[?25h\x1b[?1049l\x1b[?7h\r\n";                       // cursor, main screen, wrap
+    std::ignore = ::write(STDOUT_FILENO, kRestore, sizeof(kRestore) - 1);
+    if (g_have_termios) {
+        ::tcsetattr(STDIN_FILENO, TCSANOW, &g_termios);
+    }
+    const char *reason = nullptr;
+#ifdef ALIENGO_WITH_SDK
+    reason = unitree_exit_reason();
+#endif
+    std::fprintf(stderr,
+                 "aliengo_excitation: exited while the TUI was running: %s\n"
+                 "the rows recorded so far are in %s (*.csv.part)\n",
+                 reason ? reason : "exit() called from inside the program", g_partial_dir.c_str());
+}
 
 constexpr const char *kUsage = R"(usage: aliengo_excitation [--config PATH] [--hotkeys PATH] [--fake]
 
@@ -135,7 +168,12 @@ int main(int argc, char **argv) {
     });
 
     Session session(controller);
+    g_partial_dir = (std::filesystem::path(config.common.data_dir) / ".partial").string();
+    g_have_termios = ::tcgetattr(STDIN_FILENO, &g_termios) == 0;
+    std::atexit(restore_terminal_at_exit);
+    g_tui_active = true;
     run_tui(controller, session, *robot, config, args->config, *hotkeys);
+    g_tui_active = false;
 
     // The TUI is gone (quit, ssh hangup or a signal): free the legs before stopping the control loop.
     controller.abort(g_signal ? std::format("signal {}", g_signal.load()) : "TUI closed");

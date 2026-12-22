@@ -19,6 +19,8 @@ constexpr int kLowCmdLength = 610;
 constexpr int kLowStateLength = 771;
 constexpr std::uint8_t kServoMode = 0x0A;
 
+std::atomic<const char *> g_exit_reason{nullptr};
+
 class UnitreeRobot : public Robot {
   public:
     explicit UnitreeRobot(int power_protect)
@@ -96,7 +98,11 @@ class UnitreeRobot : public Robot {
             }
         }
         if (power_protect_ > 0) {
+            // PowerProtect prints "Error: Power Protection." and calls exit() when it trips
+            g_exit_reason = "unitree_legged_sdk power protection tripped (Safety::PowerProtect, power_protect in the "
+                            "config): the SDK called exit()";
             safe_.PowerProtect(cmd_, low_state_, power_protect_);
+            g_exit_reason = nullptr;
         }
         udp_.SetSend(cmd_);
         sent_ = udp_.udpState.SendCount;
@@ -124,5 +130,7 @@ class UnitreeRobot : public Robot {
 } // namespace
 
 std::unique_ptr<Robot> make_unitree_robot(int power_protect) { return std::make_unique<UnitreeRobot>(power_protect); }
+
+const char *unitree_exit_reason() { return g_exit_reason.load(); }
 
 } // namespace aliengo

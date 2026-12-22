@@ -82,6 +82,8 @@ class Tui {
         // Ctrl+C quits through the controller; Ctrl+Z must not suspend the process with the control loop in it.
         screen_.ForceHandleCtrlC(false);
         screen_.ForceHandleCtrlZ(false);
+        // nothing uses the mouse, and a terminal left in mouse mode after a crash floods the shell with reports
+        screen_.TrackMouse(false);
         auto component =
             CatchEvent(Renderer([this] { return render(); }), [this](const Event &e) { return on_event(e); });
         std::atomic<bool> running = true;

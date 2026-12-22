@@ -20,7 +20,8 @@ reason in `<stem>.aborted.toml`, never into `data/`.
 
 While a run records, its rows are streamed to `data/.partial/<stem>.csv.part` (synced every 0.1 s). If the program
 dies (the SDK's `PowerProtect` calls `exit()` when it trips, a crash, `kill -9`, power loss) that file stays, and the
-TUI lists it at the next start. Files written under `sudo` belong to the invoking user.
+TUI lists it at the next start; an `exit()` also restores the terminal and names the reason. Files written under
+`sudo` belong to the invoking user.
 
 Target = center + amplitude · signal(t), t = k · 0.002 s, with `chirp` / `steps` from pace-mjlab's `excitation.py`.
 
