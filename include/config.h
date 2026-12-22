@@ -77,6 +77,9 @@ std::string to_toml(const Config &config);
 std::string to_toml(const ExcitationConfig &excitation);
 void save_config(const Config &config, const std::filesystem::path &path);
 
+// Under sudo, gives path to the invoking user (SUDO_UID/SUDO_GID), so files written as root stay theirs.
+void chown_to_sudo_user(const std::filesystem::path &path);
+
 // Number formatting that TOML reads back as a float (always with a '.' or an exponent).
 std::string toml_float(double value);
 

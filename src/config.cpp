@@ -1,8 +1,12 @@
 #include "config.h"
 
+#include <cstdlib>
 #include <format>
 #include <fstream>
 #include <stdexcept>
+#include <tuple>
+
+#include <unistd.h>
 
 #include <toml++/toml.hpp>
 
@@ -298,7 +302,19 @@ void save_config(const Config &config, const std::filesystem::path &path) {
             throw std::runtime_error(std::format("cannot write {}", tmp.string()));
         }
     }
+    chown_to_sudo_user(tmp);
     std::filesystem::rename(tmp, path);
+}
+
+void chown_to_sudo_user(const std::filesystem::path &path) {
+    const char *uid = std::getenv("SUDO_UID");
+    const char *gid = std::getenv("SUDO_GID");
+    if (::geteuid() != 0 || uid == nullptr || gid == nullptr) {
+        return;
+    }
+    // best effort: a file that stays root's is still usable
+    std::ignore = ::chown(path.c_str(), static_cast<uid_t>(std::strtoul(uid, nullptr, 10)),
+                          static_cast<gid_t>(std::strtoul(gid, nullptr, 10)));
 }
 
 } // namespace aliengo
