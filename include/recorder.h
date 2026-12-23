@@ -32,6 +32,9 @@ class Recording {
     void record(std::size_t k, double wall_time, const JointArray &target, const RobotState &state);
 
     const ExcitationConfig &excitation() const { return excitation_; }
+    // IMU roll, pitch, yaw [rad] at the start of the run; set before the recording is copied.
+    const std::array<double, 3> &imu_rpy() const { return imu_rpy_; }
+    void set_imu_rpy(const std::array<double, 3> &rpy) { imu_rpy_ = rpy; }
     // Rows recorded so far; the rows below it are complete and safe to read from another thread.
     std::size_t rows() const { return buffer_ ? buffer_->rows.load(std::memory_order_acquire) : 0; }
     std::size_t capacity() const { return buffer_ ? buffer_->data.size() / kColumns : 0; }
@@ -45,11 +48,12 @@ class Recording {
         std::atomic<std::size_t> rows{0};
     };
     ExcitationConfig excitation_;
+    std::array<double, 3> imu_rpy_{};
     std::shared_ptr<Buffer> buffer_;
 };
 
-// The sidecar TOML of a recording: excitation, joint_order, kp, kd per joint and the excitation's config, with extra
-// top-level lines (e.g. the abort reason) before the config table.
+// The sidecar TOML of a recording: excitation, joint_order, kp, kd per joint, imu_rpy and the excitation's config, with
+// extra top-level lines (e.g. the abort reason) before the config table.
 std::string sidecar_toml(const Recording &recording, const std::string &extra = "");
 // "<excitation>_<YYYYmmdd_HHMMSS>" in local time.
 std::string recording_stem(ExcitationType type);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <mutex>
 #include <optional>
@@ -51,7 +52,8 @@ class Controller {
     // One control period: the state just read (fresh when it is new) and the elapsed wall time [s].
     RobotCommand tick(const RobotState &state, bool fresh, double wall_time);
 
-    // Starts a run from Idle; returns the reason it cannot start, or nullopt on success.
+    // Starts a run from Idle; returns the reason it cannot start, or nullopt on success. The recording's imu_rpy is the
+    // mean over the last kImuWindow states read in Idle, when the legs are free.
     std::optional<std::string> start(const ExcitationConfig &excitation);
     void abort(const std::string &reason);
     Snapshot snapshot() const;
@@ -64,6 +66,10 @@ class Controller {
     void set_common(const CommonConfig &common);
 
   private:
+    static constexpr std::size_t kImuWindow = 500; // 1 s
+
+    // Circular mean of the IMU window, or of the latest state while the window is empty.
+    std::array<double, 3> mean_rpy_locked() const;
     void enter(Phase phase);
     void abort_locked(const std::string &reason);
     std::optional<std::string> check_guards(const RobotState &state) const;
@@ -83,6 +89,8 @@ class Controller {
     std::optional<std::string> pending_abort_;
     double excite_start_wall_ = 0.0;
     RobotState state_;
+    std::array<std::array<double, 3>, kImuWindow> imu_window_{}; // ring buffer of rpy read in Idle
+    std::size_t imu_count_ = 0;                                  // rpy read since the last run started
     JointArray ramp_start_{};
     JointArray first_pose_{};
     JointArray target_{};

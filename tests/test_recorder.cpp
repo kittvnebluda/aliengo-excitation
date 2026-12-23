@@ -31,6 +31,7 @@ Recording two_rows() {
     ExcitationConfig e = default_config().excitation(ExcitationType::StepHip);
     e.duration = 0.006;
     Recording recording(e);
+    recording.set_imu_rpy({0.125, -0.25, 3.0});
     RobotState state;
     state.q[0] = 0.25;
     state.tau[11] = -3.5;
@@ -77,6 +78,9 @@ TEST_CASE("the partial file streams the rows with the pace-mjlab columns, finish
     CHECK(rows[1].starts_with("0,0,0.25,"));
     CHECK(rows[1].ends_with(",-3.5"));
     CHECK(interrupted_recordings(dir) == std::vector<std::filesystem::path>{part});
+    // the orientation is in the sidecar from the start
+    const std::filesystem::path partial_toml = part.parent_path() / (part.stem().stem().string() + ".toml");
+    CHECK(text(partial_toml).find("imu_rpy = [0.125, -0.25, 3.0]") != std::string::npos);
 
     recording.record(2, 0.004, {}, {});
     const std::filesystem::path csv = writer.finish();

@@ -4,6 +4,8 @@
 #include "excitation.h"
 #include "fake_robot.h"
 
+#include <cmath>
+#include <numbers>
 #include <vector>
 
 using namespace aliengo;
@@ -62,6 +64,20 @@ TEST_CASE("a run ramps, settles, records every sample and frees the legs") {
     CHECK(recording.at(0, 2 + kNumJoints) == doctest::Approx(pose[0]));
     CHECK(recording.at(0, 2) == doctest::Approx(pose[0]).epsilon(0.05));
     CHECK_FALSE(controller.take_result().has_value());
+}
+
+TEST_CASE("the recording's IMU orientation is the mean in Idle before the start") {
+    Controller controller(fast_common());
+    RobotState state;
+    state.rpy = {0.125, -0.25, 3.1};
+    controller.tick(state, true, 0.0);
+    state.rpy[2] = -3.1; // across +-pi
+    controller.tick(state, true, kDt);
+    REQUIRE_FALSE(controller.start(short_chirp()).has_value());
+    const std::array<double, 3> rpy = controller.recording().imu_rpy();
+    CHECK(rpy[0] == doctest::Approx(0.125));
+    CHECK(rpy[1] == doctest::Approx(-0.25));
+    CHECK(std::abs(rpy[2]) == doctest::Approx(std::numbers::pi));
 }
 
 TEST_CASE("row k holds the state read on tick k and the target sent on it") {

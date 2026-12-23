@@ -1,5 +1,6 @@
 #include "controller.h"
 
+#include <algorithm>
 #include <cmath>
 #include <format>
 
@@ -30,6 +31,24 @@ Controller::Controller(const CommonConfig &common) : common_(common), run_common
 void Controller::set_common(const CommonConfig &common) {
     std::lock_guard lock(mutex_);
     common_ = common;
+}
+
+std::array<double, 3> Controller::mean_rpy_locked() const {
+    const std::size_t n = std::min(imu_count_, kImuWindow);
+    if (n == 0) {
+        return state_.rpy;
+    }
+    std::array<double, 3> out{};
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        // circular, so that yaw may cross +-pi
+        double sine = 0.0, cosine = 0.0;
+        for (std::size_t k = 0; k < n; ++k) {
+            sine += std::sin(imu_window_[k][i]);
+            cosine += std::cos(imu_window_[k][i]);
+        }
+        out[i] = std::atan2(sine, cosine);
+    }
+    return out;
 }
 
 void Controller::enter(Phase phase) {
@@ -75,6 +94,9 @@ RobotCommand Controller::tick(const RobotState &state, bool fresh, double wall_t
         ticks_since_fresh_ = 0;
         ever_fresh_ = true;
         state_ = state;
+        if (phase_ == Phase::Idle) {
+            imu_window_[imu_count_++ % kImuWindow] = state.rpy;
+        }
     } else {
         ++ticks_since_fresh_;
     }
@@ -193,6 +215,8 @@ std::optional<std::string> Controller::start(const ExcitationConfig &excitation)
     run_common_ = common;
     excitation_ = excitation;
     recording_ = std::move(recording);
+    recording_.set_imu_rpy(mean_rpy_locked());
+    imu_count_ = 0;
     ramp_start_ = state_.q;
     first_pose_ = first_pose(excitation);
     target_ = ramp_start_;

@@ -87,6 +87,9 @@ std::string sidecar_toml(const Recording &recording, const std::string &extra) {
     out += std::format("kd = {}\n", toml_joint_list(same_legs(e.kd)));
     out += std::format("center = {}\n", toml_joint_list(mirrored_legs(e.center)));
     out += std::format("amplitude = {}\n", toml_joint_list(mirrored_legs(e.amplitude)));
+    const std::array<double, 3> &rpy = recording.imu_rpy();
+    out += std::format("imu_rpy = [{}, {}, {}]  # roll, pitch, yaw [rad] at the run start\n", toml_float(rpy[0]),
+                       toml_float(rpy[1]), toml_float(rpy[2]));
     out += extra;
     out += std::format("\n[{}]\n", excitation_name(e.type));
     out += to_toml(e);
