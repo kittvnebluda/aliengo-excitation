@@ -23,6 +23,7 @@ enum class Action {
     Decrease,
     IncreaseCoarse,
     DecreaseCoarse,
+    Invert,
     Start,
     Confirm,
     Abort,
@@ -37,7 +38,7 @@ struct ActionInfo {
     std::string_view help;
 };
 
-constexpr std::array<ActionInfo, 16> kActions = {{
+constexpr std::array<ActionInfo, 17> kActions = {{
     {Action::TabChirp, "tab_chirp", "chirp tab"},
     {Action::TabStepThighCalf, "tab_step_thigh_calf", "step_thigh_calf tab"},
     {Action::TabStepHip, "tab_step_hip", "step_hip tab"},
@@ -48,6 +49,7 @@ constexpr std::array<ActionInfo, 16> kActions = {{
     {Action::Decrease, "decrease", "decrease"},
     {Action::IncreaseCoarse, "increase_coarse", "increase x10"},
     {Action::DecreaseCoarse, "decrease_coarse", "decrease x10"},
+    {Action::Invert, "invert", "invert sign"},
     {Action::Start, "start", "start excitation"},
     {Action::Confirm, "confirm", "confirm start"},
     {Action::Abort, "abort", "abort"},

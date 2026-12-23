@@ -166,6 +166,9 @@ class Tui {
         case Action::DecreaseCoarse:
             change(-10.0);
             break;
+        case Action::Invert:
+            invert();
+            break;
         case Action::Start:
             if (tab_ == kStateTab) {
                 message_ = "the state tab only shows the robot state: start from an excitation tab";
@@ -245,6 +248,20 @@ class Tui {
         *field.value = std::clamp(value, field.min, field.max);
         if (std::abs(*field.value) < 1e-12) {
             *field.value = 0.0;
+        }
+    }
+
+    // Flips the sign of the selected field, for those whose range has both signs.
+    void invert() {
+        if (tab_ == kStateTab) {
+            return;
+        }
+        std::vector<Field> list = fields(current());
+        const Field &field = list[static_cast<std::size_t>(selected_[tab_])];
+        if (field.min >= 0.0) {
+            message_ = field.label + " cannot be negative";
+        } else if (*field.value != 0.0) { // no -0.0
+            *field.value = std::clamp(-*field.value, field.min, field.max);
         }
     }
 
@@ -372,6 +389,7 @@ class Tui {
             key(Action::Increase, "+"),
             key(Action::Decrease, "-"),
             std::format("{}/{} x10", hotkeys_.keys(Action::IncreaseCoarse), hotkeys_.keys(Action::DecreaseCoarse)),
+            key(Action::Invert, "invert sign"),
             std::format("{} then {} start", hotkeys_.keys(Action::Start), hotkeys_.keys(Action::Confirm)),
             key(Action::Abort, "ABORT"),
             key(Action::SaveConfig, "save config"),

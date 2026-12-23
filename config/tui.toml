@@ -13,6 +13,7 @@ increase = ["l", "ArrowRight"]
 decrease = ["h", "ArrowLeft"]
 increase_coarse = "L"
 decrease_coarse = "H"
+invert = "i"
 start = "s"
 confirm = "y"
 abort = ["Space", "Escape"]
