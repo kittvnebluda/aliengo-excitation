@@ -3,7 +3,7 @@
 #include <atomic>
 
 #include "config.h"
-#include "unitree_legged_sdk/unitree_legged_sdk.h"
+#include "unitree_legged_sdk/unitree_legged_sdk.h" // IWYU pragma: keep (umbrella header)
 
 namespace aliengo {
 

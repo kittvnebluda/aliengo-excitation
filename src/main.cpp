@@ -21,7 +21,6 @@
 #include "controller.h"
 #include "fake_robot.h"
 #include "hotkeys.h"
-#include "recorder.h"
 #include "session.h"
 #include "tui.h"
 
