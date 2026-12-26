@@ -48,7 +48,7 @@ struct CommonConfig {
     double max_velocity = 25.0;    // abort above this joint speed [rad/s]
     double max_torque = 50.0;      // abort above this estimated joint torque [N m]
     double comm_timeout = 0.1;     // abort when no state arrives for this long [s]
-    int power_protect = 0;         // unitree Safety::PowerProtect level 1..10, 0 disables it
+    int power_protect = 10;        // unitree Safety::PowerProtect level 1..10, 0 disables it
     std::string data_dir = "data"; // recordings, relative to the working directory
     std::array<Limits, 3> limits = {{{-1.2217, 1.2217}, {-2.0944, 4.1888}, {-2.7751, -0.6458}}}; // hip, thigh, calf
 };
