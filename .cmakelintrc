@@ -1,0 +1,3 @@
+# 120 columns as .clang-format; FetchContent_* is the official casing.
+linelength=120
+filter=-readability/wonkycase

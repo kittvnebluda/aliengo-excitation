@@ -67,12 +67,12 @@ if(ALIENGO_WITH_SDK)
     # On the robot the SDK library sits next to the binary: copy it there and look for it there only.
     set_target_properties(aliengo_excitation PROPERTIES BUILD_WITH_INSTALL_RPATH ON INSTALL_RPATH "$ORIGIN")
     add_custom_command(TARGET aliengo_excitation POST_BUILD
-                       COMMAND ${CMAKE_COMMAND} -E copy_if_different ${UNITREE_SDK_LIB} $<TARGET_FILE_DIR:aliengo_excitation>)
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different ${UNITREE_SDK_LIB} $<TARGET_FILE_DIR:aliengo_excitation>)
     # The conda cross-compiler adds an rpath to its own lib/ on every link; on the robot only $ORIGIN makes sense.
     find_program(PATCHELF patchelf)
     if(PATCHELF)
       add_custom_command(TARGET aliengo_excitation POST_BUILD
-                         COMMAND ${PATCHELF} --set-rpath "$ORIGIN" $<TARGET_FILE:aliengo_excitation> VERBATIM)
+        COMMAND ${PATCHELF} --set-rpath "$ORIGIN" $<TARGET_FILE:aliengo_excitation> VERBATIM)
     endif()
   else()
     # The SDK needs liblcm (and boost headers); both are on the robot's onboard PC.
@@ -90,7 +90,7 @@ if(ALIENGO_BUILD_TESTS)
   FetchContent_MakeAvailable(doctest)
   enable_testing()
   add_executable(tests tests/main.cpp tests/test_excitation.cpp tests/test_config.cpp tests/test_controller.cpp
-                       tests/test_recorder.cpp)
+    tests/test_recorder.cpp)
   target_link_libraries(tests PRIVATE excitation_core doctest::doctest)
   add_test(NAME tests COMMAND tests WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 endif()

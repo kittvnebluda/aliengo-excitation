@@ -1,0 +1,2 @@
+# 120 columns as .clang-format.
+line_max_words = 120
